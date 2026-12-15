@@ -22,7 +22,10 @@ find_package(rclcpp REQUIRED)
 # GLFW
 # With PkgConfig is the official way: https://www.glfw.org/docs/3.0/build.html#build_link_cmake_pkgconfig
 find_package(PkgConfig REQUIRED)
-pkg_search_module(GLFW REQUIRED glfw3)
+# IMPORTED_TARGET so the link carries GLFW's library DIRECTORY too: ${GLFW_LIBRARIES} is the
+# bare name from the .pc file, which only resolves when glfw sits in a default linker path
+# (it does not with Homebrew, Nix, or any custom prefix).
+pkg_search_module(GLFW REQUIRED IMPORTED_TARGET glfw3)
 
 # GLEW
 find_package(GLEW REQUIRED)
@@ -30,13 +33,28 @@ find_package(GLEW REQUIRED)
 # Mujoco comes as a pre-built library package.
 # Extract this package somewhere and point CMake towards it during the build process.
 if(NOT DEFINED MUJOCO_DIR)
-        set(MUJOCO_DIR "$ENV{HOME}/mujoco-3.2.3") # CI setting
-        message(WARNING "MUJOCO_DIR not specified. Using default ${MUJOCO_DIR}")
+        # A ROS 2 workspace usually already has MuJoCo through mujoco_vendor; prefer it over
+        # an unpacked tarball, and keep the library suffix platform-correct (.dylib on macOS).
+        find_package(mujoco_vendor QUIET)
 endif()
-set(MUJOCO_INCLUDE_DIRS ${MUJOCO_DIR}/include)
-set(MUJOCO_LIBRARIES
-        ${MUJOCO_DIR}/lib/libmujoco.so
-)
+if(NOT DEFINED MUJOCO_DIR AND mujoco_vendor_FOUND)
+        set(MUJOCO_INCLUDE_DIRS ${MUJOCO_INCLUDE_DIR})
+        if(TARGET mujoco::mujoco)
+                set(MUJOCO_LIBRARIES mujoco::mujoco)
+        else()
+                set(MUJOCO_LIBRARIES ${MUJOCO_LIB_DIR}/libmujoco${CMAKE_SHARED_LIBRARY_SUFFIX})
+        endif()
+        message(STATUS "Using MuJoCo from mujoco_vendor (${MUJOCO_INCLUDE_DIRS})")
+else()
+        if(NOT DEFINED MUJOCO_DIR)
+                set(MUJOCO_DIR "$ENV{HOME}/mujoco-3.2.3") # CI setting
+                message(WARNING "MUJOCO_DIR not specified. Using default ${MUJOCO_DIR}")
+        endif()
+        set(MUJOCO_INCLUDE_DIRS ${MUJOCO_DIR}/include)
+        set(MUJOCO_LIBRARIES
+                ${MUJOCO_DIR}/lib/libmujoco${CMAKE_SHARED_LIBRARY_SUFFIX}
+        )
+endif()
 
 # --------------------------------------------------------------------------------
 # Make sure that library relocation works for both build and install.
@@ -94,7 +112,7 @@ target_include_directories(mujoco_simulator PUBLIC
 # X11 OpenGL: link with libmujoco210.so, libglew.so, libGL.so
 target_link_libraries(mujoco_simulator PUBLIC
         ${MUJOCO_LIBRARIES}
-        ${GLFW_LIBRARIES}
+        PkgConfig::GLFW
         GLEW::GLEW
 )
 

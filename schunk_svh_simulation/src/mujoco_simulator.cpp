@@ -114,7 +114,8 @@ void MuJoCoSimulator::mouseMoveCBImpl(GLFWwindow * window, double xpos, double y
   }
 
   // move camera
-  mjv_moveCamera(m, action, dx / height, dy / height, &scn, &cam);
+  // MuJoCo >= 3.3 dropped the mjvScene argument from mjv_moveCamera.
+  mjv_moveCamera(m, action, dx / height, dy / height, &cam);
 }
 
 // scroll callback
@@ -127,7 +128,7 @@ void MuJoCoSimulator::scrollCBImpl(
   [[maybe_unused]] GLFWwindow * window, [[maybe_unused]] double xoffset, double yoffset)
 {
   // emulate vertical mouse motion = 5% of window height
-  mjv_moveCamera(m, mjMOUSE_ZOOM, 0, -0.05 * yoffset, &scn, &cam);
+  mjv_moveCamera(m, mjMOUSE_ZOOM, 0, -0.05 * yoffset, &cam);
 }
 
 void MuJoCoSimulator::controlCB(const mjModel * m, mjData * d)
@@ -173,7 +174,8 @@ int MuJoCoSimulator::simulateImpl(const std::string & model_xml, const std::stri
   char error[1000] = "Could not load binary model";
   m = mj_loadXML(model_xml.c_str(), mj_vfs.get(), error, 1000);
   if (!m) {
-    mju_error_s("Load model error: %s", error);
+    // mju_error_s() is gone; mju_error() itself is printf-like since MuJoCo 3.x.
+    mju_error("Load model error: %s", error);
     return 1;
   }
 
